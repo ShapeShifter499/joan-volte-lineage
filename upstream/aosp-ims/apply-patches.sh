@@ -20,6 +20,10 @@
 #
 # Usage: upstream/aosp-ims/apply-patches.sh [--no-carrier-data] <LineageOS tree>
 #
+# The two generated-data commits are signed off with the current git identity.
+# Agent-assisted runs must set AOSP_IMS_ASSISTED_BY to the actual harness:model;
+# an unaided human run may omit it and records `Assisted-by: none`.
+#
 # Each patch becomes a commit in its project (git am), so `repo status`
 # shows them. Safe to run again, for example after a `repo sync` reset the
 # projects: a patch whose subject is already in the project's history is
@@ -32,6 +36,7 @@ if [ "${1:-}" = "--no-carrier-data" ]; then
     shift
 fi
 TREE=$(cd "${1:?usage: $0 [--no-carrier-data] <LineageOS 22.2 tree>}" && pwd)
+ASSISTED_BY=${AOSP_IMS_ASSISTED_BY:-none}
 
 apply() { # apply <project path in the tree> <patch>...
     project=$1
@@ -71,7 +76,8 @@ python3 "$KIT/aosp-ims/tools/make-carrier-config.py" \
 if git -C "$DEV" diff --quiet -- "$VX"; then
     echo "device/lge/joan-common: per-carrier IMS config already in place"
 else
-    git -C "$DEV" commit -q -F - -- "$VX" <<'EOF'
+    git -C "$DEV" commit -q -s --trailer "Assisted-by: $ASSISTED_BY" \
+        -F - -- "$VX" <<'EOF'
 joan-common: Import per-carrier IMS config
 
 The IMS keys AOSP 17's CarrierConfig assets set differently from this
@@ -105,7 +111,8 @@ if [ -z "$(git -C "$APN" status --porcelain -- aosp-ims.xml)" ]; then
     exit 0
 fi
 git -C "$APN" add aosp-ims.xml
-git -C "$APN" commit -q -F - -- aosp-ims.xml <<'EOF'
+git -C "$APN" commit -q -s --trailer "Assisted-by: $ASSISTED_BY" \
+    -F - -- aosp-ims.xml <<'EOF'
 apn: Add the IMS, XCAP and emergency APNs this list lacks
 
 From the Pixel carrier settings LineageOS converts with
