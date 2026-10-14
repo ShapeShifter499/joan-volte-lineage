@@ -229,7 +229,7 @@ validates against LineageOS's schema.
 
 | Step | State |
 |---|---|
-| ImsStack + ImsMedia Java, against LineageOS 22.2's own framework | done: 15 ImsStack patches, 6 ImsMedia |
+| ImsStack + ImsMedia Java, against LineageOS 22.2's own framework | done: 18 ImsStack patches, 6 ImsMedia |
 | LineageOS 22.2's own changes on the IMS path | reviewed, 62 files and 3 properties; `tests/check-lineage-forks.py` (in CI) |
 | `libimsstack.so`, `libimsmedia.so`, linked against the ROM's libraries | done |
 | IWLAN + QNS (Android 17) for the zip | done: 3 IWLAN patches, 1 QNS |
@@ -275,17 +275,18 @@ pinned in `upstream.lock`.
 | ImsStack 0004 | Emergency call tracking without `READ_ACTIVE_EMERGENCY_SESSION` (signature-only). Without the platform key the listener is refused, which crash-looped the stack on a US998; ImsStack now falls back to the call state plus `TelecomManager#isInEmergencyCall`. Platform-signed builds keep the original listener |
 | ImsStack 0005 | USAT call control with no answer from the SIM: joan's RIL completes the CALL CONTROL envelope with status words 00 00 and no data, which ImsStack took as a refusal, failing every MO call on a SIM with call control by USIM (T-Mobile's). With no answer the call is set up as dialled; a real answer from the SIM still counts |
 | ImsStack 0006 | The location information in those envelopes codes a three-digit MNC as 3GPP TS 24.008 says (310-260 as `13 00 62`, not `13 20 06`) |
-| ImsStack 0007 (EVS) | Never offers EVS: ImsMedia's EVS encoder and decoder are TODOs, so an EVS call would carry no audio |
-| ImsStack 0007 (teardown) | `MediaManagerHelper.close()` is synchronized: when the media service died mid-call, two callers raced its teardown into a NullPointerException |
-| ImsStack 0008 (GBA) | ImsStack is also the device's GBA service (`ImsStackGbaService`). Ut/XCAP authenticates with GBA and neither AOSP nor LineageOS ships a GBA service, so XCAP servers that ask for it refused call forwarding, waiting and barring settings |
-| ImsStack 0008 (logging) | Logs why the framework refused an incoming call before the stack answers 480 |
-| ImsStack 0009 | Swaps an inverted codec bitrate range instead of crashing call setup (seen while media restarted after a call) |
+| ImsStack 0007 | Never offers EVS: ImsMedia's EVS encoder and decoder are TODOs, so an EVS call would carry no audio |
+| ImsStack 0008 | `MediaManagerHelper.close()` is synchronized: when the media service died mid-call, two callers raced its teardown into a NullPointerException |
+| ImsStack 0009 | ImsStack is also the device's GBA service (`ImsStackGbaService`). Ut/XCAP authenticates with GBA and neither AOSP nor LineageOS ships a GBA service, so XCAP servers that ask for it refused call forwarding, waiting and barring settings |
+| ImsStack 0010 | Logs why the framework refused an incoming call before the stack answers 480 |
+| ImsStack 0011 | Swaps an inverted codec bitrate range instead of crashing call setup (seen while media restarted after a call) |
 | ImsStack 0012 | Binds every socket to the IMS network, by capability when the data-connection registry has no entry: unbound SIP over Wi-Fi calling went to the home router |
 | ImsStack 0013 | Reports the WLAN registration's RAT (IWLAN) when IMS runs over Wi-Fi |
 | ImsStack 0014 | Resolves the network to bind by live capability, not a cached one |
 | ImsStack 0015 | Reports IWLAN only while the IMS APN itself runs over WLAN. 0013 did so whenever Wi-Fi was up, and every LTE registration then failed within seconds |
 | ImsStack 0016 | Binds a connecting socket before `connect()` and keeps `errno`. 0012's bind after `connect()` left `errno` at ENOTCONN, so every IPv4 TCP connection failed before anything was sent: carriers with IPv4 IMS and a REGISTER over the TCP threshold (Digi Mobil Romania) never registered |
 | ImsStack 0017 | Ends an outgoing call as terminated, not start-failed, once Telephony has seen it initiate. Without domain selection, LineageOS acts on a start failure only while its pending MO is set, which the first 100 Trying clears: a call hung up or refused before the first 18x stayed in Telecom's DISCONNECTING for good |
+| ImsStack 0018 | Rewrites Android 17's pattern-matching `switch` in `DcUtils.getAccessNetworkPlmn()` as equivalent Java 17 `instanceof` branches. Android 15 otherwise rejects the switch at `-source 17`; forcing source 21 then requires `java.lang.runtime.SwitchBootstraps`, which Android 15 does not provide |
 | ImsMedia 0001 | `ImsMediaManager` binds the ImsMedia service in its own package when that package has one (the zip's single APK) |
 | ImsMedia 0002 | Declares `JNIImsMediaService.setTestMode`, which the pinned ImsMedia's native JNI table registers and its Java class never declared: the media service died at the first call's media |
 | ImsMedia 0003 | Defers the native open when a session opens with no RTP config yet (incoming calls open at ring time), and runs it with the first modify |

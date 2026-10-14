@@ -1,0 +1,75 @@
+From 86f416face5aeea47d8636c02549777450ad793c Mon Sep 17 00:00:00 2001
+From: Lance <Gero3977@gmail.com>
+Date: Wed, 14 Oct 2026 12:12:03 -0700
+Subject: [PATCH] ImsStack: express access-network PLMN selection in Java 17
+
+Android 17's ImsStack uses pattern matching in a switch expression in
+DcUtils.getAccessNetworkPlmn(). LineageOS 22.2 compiles Java modules at source
+level 17, where switch patterns are not supported:
+
+    DcUtils.java:184: error: patterns in switch statements are not supported
+    in -source 17
+
+Setting this module to java_version 21 is not a valid Android 15 backport. A
+focused real-tree build proved that javac then requires
+java.lang.runtime.SwitchBootstraps, which Android 15's bootclasspath does not
+provide:
+
+    com.sun.tools.javac.code.Symbol$CompletionFailure:
+    class file for java.lang.runtime.SwitchBootstraps not found
+
+Express the same ordered type selection as Java 17 instanceof patterns and
+if/else branches instead. Null and unrecognized identities still produce the
+empty string; GSM, WCDMA and LTE still return getMobileNetworkOperator(); NR
+still requires both MCC and MNC and joins them; and the final null guard on a
+carrier API returning null remains unchanged.
+
+This changes one method and introduces no Java 21 runtime dependency.
+
+Signed-off-by: Lance <Gero3977@gmail.com>
+Assisted-by: Hermes-Agent:openai-codex/gpt-5.6-sol
+---
+ .../imsstack/core/agents/dcm/DcUtils.java     | 26 +++++++++++--------
+ 1 file changed, 15 insertions(+), 11 deletions(-)
+
+diff --git a/java/src/com/android/imsstack/core/agents/dcm/DcUtils.java b/java/src/com/android/imsstack/core/agents/dcm/DcUtils.java
+index 231c9df..45baf69 100644
+--- a/java/src/com/android/imsstack/core/agents/dcm/DcUtils.java
++++ b/java/src/com/android/imsstack/core/agents/dcm/DcUtils.java
+@@ -180,18 +180,22 @@ public class DcUtils implements IDcUtils {
+         NetworkRegistrationInfo nri = getNetworkRegistrationInfo(getServiceState());
+         CellIdentity ci = (nri != null) ? nri.getCellIdentity() : null;
+ 
+-        final String plmn = switch (ci) {
+-            case CellIdentityGsm gsm -> gsm.getMobileNetworkOperator();
+-            case CellIdentityWcdma wcdma -> wcdma.getMobileNetworkOperator();
+-            case CellIdentityLte lte -> lte.getMobileNetworkOperator();
+-            case CellIdentityNr nr -> {
+-                if (TextUtils.isEmpty(nr.getMccString()) || TextUtils.isEmpty(nr.getMncString())) {
+-                    yield "";
+-                }
+-                yield nr.getMccString() + nr.getMncString();
++        final String plmn;
++        if (ci instanceof CellIdentityGsm gsm) {
++            plmn = gsm.getMobileNetworkOperator();
++        } else if (ci instanceof CellIdentityWcdma wcdma) {
++            plmn = wcdma.getMobileNetworkOperator();
++        } else if (ci instanceof CellIdentityLte lte) {
++            plmn = lte.getMobileNetworkOperator();
++        } else if (ci instanceof CellIdentityNr nr) {
++            if (TextUtils.isEmpty(nr.getMccString()) || TextUtils.isEmpty(nr.getMncString())) {
++                plmn = "";
++            } else {
++                plmn = nr.getMccString() + nr.getMncString();
+             }
+-            case null, default -> "";
+-        };
++        } else {
++            plmn = "";
++        }
+ 
+         return plmn != null ? plmn : "";
+     }
+-- 
+2.55.0
+
