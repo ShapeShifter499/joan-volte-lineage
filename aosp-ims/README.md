@@ -294,13 +294,20 @@ pinned in `upstream.lock`.
 | ImsMedia 0005 | Sets thread priority through the kernel: the `scheduling_policy` service lookup is SELinux-denied for a privileged app and blocked the socket monitor forever, so no downlink RTP was read |
 | ImsMedia 0006 | Drops media-quality thresholds that arrive with no native session (crashed the media service at call teardown) |
 | Iwlan 0001 | No physical-network reporting in `DataCallResponse` (Android 16 API) |
-| Iwlan 0002 | Doesn't propose AES_XCBC_96 (Android 15 can't build it) or crash on an unsupported algorithm |
+| Iwlan 0002 | Historical workaround: removes AES_XCBC_96 and skips builder-rejected algorithms. Its Android-version explanation was incorrect; 0008 restores XCBC using device capability detection |
 | Iwlan 0003 | Creates the tunnel interface with its real endpoints: on joan's 4.4 kernel it is a VTI, which dropped every packet addressed with IWLAN's placeholder endpoints |
 | Iwlan 0004 | Clears the handover flag when the tunnel opens, so a finished Wi-Fi handover is not reported as still in handover |
 | Iwlan 0005 | Installs the APK on /system so it replaces the leftover nightly copy instead of landing unused in system_ext |
 | Iwlan 0006 | Installs the privapp allowlist on /system with the APK, so system_server does not crash on the privileged permissions |
 | Iwlan 0007 | Reads the Wi-Fi calling switch from the SIM row, because this tree never notifies the wfc descendant URI |
+| Iwlan 0008 | Restores AES_XCBC_96 for IKE and Child proposals; filters Child integrity with the runtime supported-algorithm API rather than a global blacklist |
+| Device 0004 | Advertises only `xcbc(aes)` via `config_optionalIpSecAlgorithms`; vendor API 25 does not enable it automatically despite `CONFIG_CRYPTO_XCBC=y` |
 | QNS 0001 | Wi-Fi calling activation without androidx: the activity is a plain `Activity`, and carrier portals open in the browser |
+
+**AES-XCBC test candidate:** see
+[`upstream/aosp-ims/XCBC-ADVERTISEMENT.md`](../upstream/aosp-ims/XCBC-ADVERTISEMENT.md)
+for scope, exact-tree checks, and the hardware acceptance boundary. Declaration
+and successful compilation do not prove an ESP transform or Wi-Fi calling.
 
 ## How the zip installs without the platform key
 

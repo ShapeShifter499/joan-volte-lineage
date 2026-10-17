@@ -1,0 +1,39 @@
+From 4dafa7355c583b1e373ce9da2f367ac3e6a7da5b Mon Sep 17 00:00:00 2001
+From: Lance <Gero3977@gmail.com>
+Date: Sat, 17 Oct 2026 05:23:51 -0700
+Subject: [PATCH] joan-common: Advertise the optional AES-XCBC ESP algorithm
+
+Joan reports vendor API 25, so IpSecAlgorithm does not enable the
+optional AES-XCBC transform automatically even though its kernel builds
+CONFIG_CRYPTO_XCBC=y. Declare xcbc(aes) through the existing framework
+resource instead of blacklisting AES-XCBC in Iwlan or raising vendor API.
+
+This is a capability-advertisement experiment, not proof of an ESP SA
+or carrier tunnel. No other optional algorithm or WFC policy changes.
+
+Signed-off-by: Lance <Gero3977@gmail.com>
+Assisted-by: Hermes-Agent:gpt-6.1-sol
+---
+ overlay/frameworks/base/core/res/res/values/config.xml | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/overlay/frameworks/base/core/res/res/values/config.xml b/overlay/frameworks/base/core/res/res/values/config.xml
+index 9e46708..a0806bd 100644
+--- a/overlay/frameworks/base/core/res/res/values/config.xml
++++ b/overlay/frameworks/base/core/res/res/values/config.xml
+@@ -412,6 +412,12 @@
+     <bool name="config_device_wfc_ims_available">true</bool>
+     <bool name="config_device_vt_available">true</bool>
+ 
++    <!-- The kernel builds CONFIG_CRYPTO_XCBC=y. Vendor API 25 does not
++         automatically expose this optional ESP integrity algorithm. -->
++    <string-array name="config_optionalIpSecAlgorithms" translatable="false">
++        <item>xcbc(aes)</item>
++    </string-array>
++
+     <!-- IWLAN data service package name to bind to by default. If none is specified in an overlay, an
+          empty string is passed in -->
+     <string name="config_wlan_data_service_package">com.google.android.iwlan</string>
+-- 
+2.55.0
+

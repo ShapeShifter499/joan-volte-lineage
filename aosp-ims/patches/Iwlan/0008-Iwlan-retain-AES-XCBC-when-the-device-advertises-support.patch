@@ -1,0 +1,91 @@
+From 36d9f3e9ef7ee7dc06d06d08bbbaa9dc64901e3c Mon Sep 17 00:00:00 2001
+From: Lance <Gero3977@gmail.com>
+Date: Sat, 17 Oct 2026 05:23:51 -0700
+Subject: [PATCH] Iwlan: Retain AES-XCBC when the device advertises support
+
+Android 15 already implements AES-XCBC. ChildSaProposal filters ESP
+algorithms through the device-specific IpSecAlgorithm supported set;
+a low vendor API and absent optional declaration can exclude it.
+
+Restore the upstream integrity list for IKE and Child proposals, and
+filter Child integrity through getSupportedIntegrityAlgorithms before
+calling the builder. Keep the defensive exception handling. IKE
+integrity remains independent of kernel-backed Child capability.
+
+Host regression: overlay check plus 16 production-proposal logic checks
+pass with capability enabled and disabled (framework policy doubles).
+Android ABI, ESP transform install and ePDG still need separate checks.
+
+Signed-off-by: Lance <Gero3977@gmail.com>
+Assisted-by: Hermes-Agent:gpt-6.1-sol
+---
+ .../android/iwlan/epdg/EpdgChildSaProposal.java     | 13 +++++++++++--
+ .../google/android/iwlan/epdg/EpdgSaProposal.java   |  9 ++-------
+ 2 files changed, 13 insertions(+), 9 deletions(-)
+
+diff --git a/src/com/google/android/iwlan/epdg/EpdgChildSaProposal.java b/src/com/google/android/iwlan/epdg/EpdgChildSaProposal.java
+index 922dd0d..ab159b4 100644
+--- a/src/com/google/android/iwlan/epdg/EpdgChildSaProposal.java
++++ b/src/com/google/android/iwlan/epdg/EpdgChildSaProposal.java
+@@ -20,6 +20,8 @@ import android.net.ipsec.ike.ChildSaProposal;
+ import android.util.Log;
+ import android.util.Pair;
+ 
++import java.util.Set;
++
+ public class EpdgChildSaProposal extends EpdgSaProposal {
+     private static final String TAG = EpdgChildSaProposal.class.getSimpleName();
+ 
+@@ -82,8 +84,8 @@ public class EpdgChildSaProposal extends EpdgSaProposal {
+             try {
+                 saProposalBuilder.addEncryptionAlgorithm(encrAlgo.first, encrAlgo.second);
+             } catch (IllegalArgumentException e) {
+-                // Android 15's IKE rejects some algorithms Android 17's
+-                // lists carry; skip them rather than lose the tunnel.
++                // Optional ESP algorithms depend on device capability declarations,
++                // not just the platform version.
+                 Log.e(TAG, "skipping encryption algo " + encrAlgo.first + ": " + e);
+             }
+         }
+@@ -91,7 +93,14 @@ public class EpdgChildSaProposal extends EpdgSaProposal {
+         if (!isAead) {
+             int[] integrityAlgos =
+                     (isProposed) ? getIntegrityAlgos() : getSupportedIntegrityAlgos();
++            // IKE integrity is implemented in userspace, but Child integrity must
++            // be advertised by IpSecAlgorithm for the device's kernel ESP path.
++            Set<Integer> supportedIntegrityAlgos = ChildSaProposal.getSupportedIntegrityAlgorithms();
+             for (int integrityAlgo : integrityAlgos) {
++                if (!supportedIntegrityAlgos.contains(integrityAlgo)) {
++                    Log.w(TAG, "skipping unadvertised Child integrity algo " + integrityAlgo);
++                    continue;
++                }
+                 try {
+                     saProposalBuilder.addIntegrityAlgorithm(integrityAlgo);
+                 } catch (IllegalArgumentException e) {
+diff --git a/src/com/google/android/iwlan/epdg/EpdgSaProposal.java b/src/com/google/android/iwlan/epdg/EpdgSaProposal.java
+index f4bee0f..2039c0a 100644
+--- a/src/com/google/android/iwlan/epdg/EpdgSaProposal.java
++++ b/src/com/google/android/iwlan/epdg/EpdgSaProposal.java
+@@ -83,17 +83,12 @@ abstract class EpdgSaProposal {
+         VALID_INTEGRITY_ALGOS =
+                 Collections.unmodifiableSet(
+                         new LinkedHashSet<Integer>(
+-                                // No AES_XCBC_96: the constant exists in
+-                                // Android 15's IKE library but its proposal
+-                                // builder rejects the algorithm ("Unsupported
+-                                // integrity algorithm"), taking the tunnel
+-                                // manager down with it; sessions support it
+-                                // only from Android 17 on.
+                                 List.of(
+                                         SaProposal.INTEGRITY_ALGORITHM_HMAC_SHA2_512_256,
+                                         SaProposal.INTEGRITY_ALGORITHM_HMAC_SHA2_384_192,
+                                         SaProposal.INTEGRITY_ALGORITHM_HMAC_SHA2_256_128,
+-                                        SaProposal.INTEGRITY_ALGORITHM_HMAC_SHA1_96)));
++                                        SaProposal.INTEGRITY_ALGORITHM_HMAC_SHA1_96,
++                                        SaProposal.INTEGRITY_ALGORITHM_AES_XCBC_96)));
+ 
+         VALID_AEAD_ALGOS =
+                 Collections.unmodifiableSet(
+-- 
+2.55.0
+
