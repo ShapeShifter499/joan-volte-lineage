@@ -1,0 +1,43 @@
+From 8445a2479c0f36eb148fd5a1a3433ce7d551701b Mon Sep 17 00:00:00 2001
+From: Lance <Gero3977@gmail.com>
+Date: Fri, 16 Oct 2026 18:08:08 -0700
+Subject: [PATCH] Iwlan: clear the handover flag when the tunnel opens
+
+setupDataCall sets mIsHandover when the reason is HANDOVER and
+handleTunnelOpened never clears it. A successful Wi-Fi handover then
+leaves dumpsys saying the tunnel is still in handover for as long as
+it stays up, and the status bar keeps the data-unhealthy mark.
+
+The address was preserved and the callback was cause NONE on the
+US998 T-Mobile bench (2026-10-16). Clear the flag once the tunnel is
+TUNNEL_UP, before the success callback, so the reported state matches
+the finished handover.
+
+Signed-off-by: Lance <Gero3977@gmail.com>
+Assisted-by: Hermes-Agent:grok-4.7
+---
+ src/com/google/android/iwlan/IwlanDataService.java | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/src/com/google/android/iwlan/IwlanDataService.java b/src/com/google/android/iwlan/IwlanDataService.java
+index 9a70a39..23632ca 100644
+--- a/src/com/google/android/iwlan/IwlanDataService.java
++++ b/src/com/google/android/iwlan/IwlanDataService.java
+@@ -1875,6 +1875,14 @@ public class IwlanDataService extends DataService {
+         // if its null, we should crash and debug.
+         tunnelState.setTunnelLinkProperties(tunnelLinkProperties);
+         tunnelState.setState(IwlanDataServiceProvider.TunnelState.TUNNEL_UP);
++        // A handover setup sets mIsHandover and never clears it. After the
++        // tunnel is up the handover is finished; leaving the flag set makes
++        // dumpsys report "in Handover" for the life of the tunnel and the
++        // status bar keeps the data-unhealthy mark. Bench: US998, T-Mobile,
++        // 2026-10-16, reason HANDOVER, cause NONE, address preserved.
++        if (tunnelState.getIsHandover()) {
++            tunnelState.setIsHandover(false);
++        }
+         iwlanDataServiceProvider.mTunnelStats.reportTunnelSetupSuccess(apnName, tunnelState);
+ 
+         iwlanDataServiceProvider.recordAndSendTunnelOpenedMetrics(onOpenedMetrics);
+-- 
+2.55.0
+

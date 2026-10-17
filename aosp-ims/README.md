@@ -296,6 +296,7 @@ pinned in `upstream.lock`.
 | Iwlan 0001 | No physical-network reporting in `DataCallResponse` (Android 16 API) |
 | Iwlan 0002 | Doesn't propose AES_XCBC_96 (Android 15 can't build it) or crash on an unsupported algorithm |
 | Iwlan 0003 | Creates the tunnel interface with its real endpoints: on joan's 4.4 kernel it is a VTI, which dropped every packet addressed with IWLAN's placeholder endpoints |
+| Iwlan 0004 | Clears the handover flag when the tunnel opens, so a finished Wi-Fi handover is not reported as still in handover |
 | QNS 0001 | Wi-Fi calling activation without androidx: the activity is a plain `Activity`, and carrier portals open in the browser |
 
 ## How the zip installs without the platform key
