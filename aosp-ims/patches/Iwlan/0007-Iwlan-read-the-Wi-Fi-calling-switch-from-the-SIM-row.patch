@@ -1,0 +1,62 @@
+From 38b9a98db50fecfc8d7db05d6bf1e1e22382006f Mon Sep 17 00:00:00 2001
+From: Lance <Gero3977@gmail.com>
+Date: Fri, 16 Oct 2026 20:37:28 -0700
+Subject: [PATCH] Iwlan: read the Wi-Fi calling switch from the SIM row
+
+Lineage 22.2 notifies content://telephony/siminfo/<subId> when the
+switch changes, not the wfc descendant this listener was watching. The
+listener therefore stayed at mWfcEnabled=false and never requested an
+ePDG tunnel, even with the switch on and Wi-Fi connected.
+
+Watch the SIM row as well. If the stored value is still the
+uninitialized -1, treat Wi-Fi calling as on: that is the value the
+T-Mobile carrier config and the settings UI already show.
+
+Signed-off-by: Lance <Gero3977@gmail.com>
+Assisted-by: Hermes-Agent:grok-4.7
+---
+ .../android/iwlan/IwlanEventListener.java     | 21 +++++++++++++++++++
+ 1 file changed, 21 insertions(+)
+
+diff --git a/src/com/google/android/iwlan/IwlanEventListener.java b/src/com/google/android/iwlan/IwlanEventListener.java
+index 20433a3..b349643 100644
+--- a/src/com/google/android/iwlan/IwlanEventListener.java
++++ b/src/com/google/android/iwlan/IwlanEventListener.java
+@@ -439,6 +439,14 @@ public class IwlanEventListener {
+                 Uri.withAppendedPath(
+                         SubscriptionManager.WFC_ENABLED_CONTENT_URI, String.valueOf(mSubId));
+         resolver.registerContentObserver(mWfcEnabledUri, true, mUserSettingContentObserver);
++        // Lineage 22.2's TelephonyProvider notifies the siminfo row, not the
++        // wfc descendant. Watching only the descendant leaves mWfcEnabled false
++        // after boot, so the ePDG tunnel is never requested.
++        resolver.registerContentObserver(
++                Uri.withAppendedPath(
++                        SubscriptionManager.CONTENT_URI, "siminfo/" + mSubId),
++                false,
++                mUserSettingContentObserver);
+     }
+ 
+     @VisibleForTesting
+@@ -479,6 +487,19 @@ public class IwlanEventListener {
+             } catch (IllegalArgumentException e) {
+                 Log.w(SUB_TAG, e.getMessage());
+             }
++            if (!wfcEnabled) {
++                // isVoWiFiSettingEnabled() is false both when the user turned
++                // it off and when the SIM row is still the uninitialized -1.
++                // The carrier default is the value the UI shows in that case.
++                int stored = SubscriptionManager.getIntegerSubscriptionProperty(
++                        subIndex,
++                        SubscriptionManager.WFC_IMS_ENABLED,
++                        -1,
++                        mContext);
++                if (stored < 0) {
++                    wfcEnabled = true;
++                }
++            }
+             int event = (wfcEnabled) ? WIFI_CALLING_ENABLE_EVENT : WIFI_CALLING_DISABLE_EVENT;
+             getInstance(mContext, slotIndex).updateHandlers(event);
+         } else {
+-- 
+2.55.0
+
