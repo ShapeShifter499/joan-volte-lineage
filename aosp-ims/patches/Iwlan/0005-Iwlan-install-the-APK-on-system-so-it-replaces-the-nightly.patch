@@ -1,0 +1,35 @@
+From 2fc840a252b0cfa37e9fb68ac46ea171f0d8eb2f Mon Sep 17 00:00:00 2001
+From: Lance <Gero3977@gmail.com>
+Date: Fri, 16 Oct 2026 18:46:51 -0700
+Subject: [PATCH] Iwlan: install the APK on /system so it replaces the nightly
+
+The module was system_ext_specific, so the backport APK landed in
+/system_ext/priv-app while package manager kept binding the leftover
+/system/priv-app/Iwlan from the nightly. A block OTA does not delete a
+file the new payload omits, so the patched APK never became the process.
+
+Install the app on /system. The permission and sysconfig xml stay
+system_ext; only the APK path decides which copy is bound.
+
+Signed-off-by: Lance <Gero3977@gmail.com>
+Assisted-by: Hermes-Agent:grok-4.7
+---
+ Android.bp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/Android.bp b/Android.bp
+index b26648c..75c4fbd 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -53,7 +53,7 @@ android_app {
+     ],
+ 
+     owner: "google",
+-    system_ext_specific: true,
++    system_ext_specific: false,
+     platform_apis: true,
+     privileged: true,
+     certificate: "platform",
+-- 
+2.55.0
+
