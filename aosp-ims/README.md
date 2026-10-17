@@ -298,6 +298,7 @@ pinned in `upstream.lock`.
 | Iwlan 0003 | Creates the tunnel interface with its real endpoints: on joan's 4.4 kernel it is a VTI, which dropped every packet addressed with IWLAN's placeholder endpoints |
 | Iwlan 0004 | Clears the handover flag when the tunnel opens, so a finished Wi-Fi handover is not reported as still in handover |
 | Iwlan 0005 | Installs the APK on /system so it replaces the leftover nightly copy instead of landing unused in system_ext |
+| Iwlan 0006 | Installs the privapp allowlist on /system with the APK, so system_server does not crash on the privileged permissions |
 | QNS 0001 | Wi-Fi calling activation without androidx: the activity is a plain `Activity`, and carrier portals open in the browser |
 
 ## How the zip installs without the platform key

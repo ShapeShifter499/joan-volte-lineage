@@ -1,0 +1,32 @@
+From 48676c04594907599b5f78df93093c405d68b250 Mon Sep 17 00:00:00 2001
+From: Lance <Gero3977@gmail.com>
+Date: Fri, 16 Oct 2026 19:39:09 -0700
+Subject: [PATCH] Iwlan: install the privapp allowlist on /system with the APK
+
+Moving the APK to /system left its allowlist on system_ext. Package
+manager only reads the allowlist on the same partition as the priv-app,
+so system_server crashed on boot with the three signature|privileged
+permissions not in the allowlist.
+
+Signed-off-by: Lance <Gero3977@gmail.com>
+Assisted-by: Hermes-Agent:grok-4.7
+---
+ Android.bp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/Android.bp b/Android.bp
+index 75c4fbd..387cba8 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -64,7 +64,7 @@ prebuilt_etc {
+     sub_dir: "permissions",
+     src: "privapp-permlist_com.google.android.iwlan.xml",
+     filename_from_src: true,
+-    system_ext_specific: true,
++    system_ext_specific: false,
+ }
+ 
+ prebuilt_etc {
+-- 
+2.55.0
+
