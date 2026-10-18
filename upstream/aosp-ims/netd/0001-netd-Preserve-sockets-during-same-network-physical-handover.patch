@@ -1,0 +1,91 @@
+From a47216581da0e3fc25a2ca7193191408db325100 Mon Sep 17 00:00:00 2001
+From: Lance <Gero3977@gmail.com>
+Date: Sun, 18 Oct 2026 00:42:11 -0700
+Subject: [PATCH] netd: Preserve sockets during same-network physical handover
+
+Keep TCP sockets when an unscoped unicast address remains on a currently attached interface of the same managed physical network. Preserve the existing VPN exemption and cleanup on actual address loss, unknown membership, local/OEM networks and scoped addresses. This is a narrow Android 15 adaptation for AP-side IWLAN, not the full Android 17 ConnectivityService migration; offline policy and target build gates do not prove call continuity.
+
+Signed-off-by: Lance <Gero3977@gmail.com>
+Assisted-by: Hermes-Agent:gpt-6.1-sol
+---
+ server/NetworkController.cpp | 42 ++++++++++++++++++++++++++++++++----
+ 1 file changed, 38 insertions(+), 4 deletions(-)
+
+diff --git a/server/NetworkController.cpp b/server/NetworkController.cpp
+index 6f14d51..5901232 100644
+--- a/server/NetworkController.cpp
++++ b/server/NetworkController.cpp
+@@ -27,6 +27,8 @@
+ 
+ #include "NetworkController.h"
+ 
++#include <arpa/inet.h>
++#include <cstring>
+ #include <android-base/strings.h>
+ #include <cutils/misc.h>  // FIRST_APPLICATION_UID
+ #include <netd_resolv/resolv.h>
+@@ -59,6 +61,24 @@ namespace {
+ const unsigned MIN_NET_ID = 100;
+ const unsigned MAX_NET_ID = 65535;
+ 
++// Scoped addresses cannot migrate to another interface. Kernel address events
++// include a prefix length; only the address itself is needed for this check.
++bool isUnscopedUnicastAddress(const char* address) {
++    const std::string host(address, std::strcspn(address, "/"));
++    in6_addr ipv6 = {};
++    if (inet_pton(AF_INET6, host.c_str(), &ipv6) == 1) {
++        return !IN6_IS_ADDR_V4MAPPED(&ipv6) && !IN6_IS_ADDR_LINKLOCAL(&ipv6) &&
++               !IN6_IS_ADDR_MULTICAST(&ipv6) &&
++               !IN6_IS_ADDR_UNSPECIFIED(&ipv6) && !IN6_IS_ADDR_LOOPBACK(&ipv6);
++    }
++    in_addr ipv4 = {};
++    if (inet_pton(AF_INET, host.c_str(), &ipv4) != 1) return false;
++    const uint32_t value = ntohl(ipv4.s_addr);
++    return value != INADDR_ANY && value != INADDR_BROADCAST &&
++           (value & 0xff000000) != 0x7f000000 && (value & 0xffff0000) != 0xa9fe0000 &&
++           !IN_MULTICAST(value);
++}
++
+ }  // namespace
+ 
+ // All calls to methods here are made while holding a write lock on mRWLock.
+@@ -695,21 +715,35 @@ bool NetworkController::removeInterfaceAddress(unsigned ifindex, const char* add
+         ALOGE("No record of address %s on interface %u", address, ifindex);
+         return true;
+     }
+-    // Then, check for VPN handover condition
++    // Then, check whether the address survived a same-network handover.
+     if (mIfindexToLastNetId.find(ifindex) == mIfindexToLastNetId.end()) {
+         ALOGW("Interface index %u was never in a currently-connected non-local netId", ifindex);
+         return true;
+     }
+     unsigned lastNetId = mIfindexToLastNetId[ifindex];
+     for (unsigned idx : ifindices) {
+-        unsigned activeNetId = mIfindexToLastNetId[idx];
++        auto active = mIfindexToLastNetId.find(idx);
++        if (active == mIfindexToLastNetId.end()) continue;
++        unsigned activeNetId = active->second;
+         // If this IP address is still assigned to another interface in the same network,
+         // then we don't need to destroy sockets on it because they are likely still valid.
+-        // For now we do this only on VPNs.
+-        // TODO: evaluate extending this to all network types.
++        // Preserve the existing VPN handover behavior.
+         if (lastNetId == activeNetId && isVirtualNetworkLocked(activeNetId)) {
+             return false;
+         }
++        // AP-side IWLAN changes the interface of an existing physical network.
++        // Unlike the VPN rule, require the surviving interface to be a CURRENT
++        // member: historical membership alone is insufficient. Never exempt
++        // OEM/local networks or scoped addresses. Other cleanup remains intact.
++        Network* network = getNetworkLocked(activeNetId);
++        if (lastNetId == activeNetId && activeNetId >= MIN_NET_ID &&
++            activeNetId <= MAX_NET_ID && network && network->isPhysical() &&
++            isUnscopedUnicastAddress(address) &&
++            getNetworkForInterfaceLocked(static_cast<int>(idx)) == activeNetId) {
++            ALOGI("Preserving sockets for physical handover: ifindex %u -> %u, netId %u",
++                  ifindex, idx, activeNetId);
++            return false;
++        }
+     }
+     return true;
+ }
