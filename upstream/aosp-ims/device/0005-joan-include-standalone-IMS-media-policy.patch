@@ -1,0 +1,29 @@
+From 2d07b43b982fa9b9d969d32e5ec085d3f0c67546 Mon Sep 17 00:00:00 2001
+From: Lance <Gero3977@gmail.com>
+Date: Sat, 17 Oct 2026 18:50:57 -0700
+Subject: [PATCH] joan: include standalone IMS media policy
+
+Wire the module-owned system_ext-private policy into the build. This candidate deliberately uses attempt10 overlay and Iwlan behavior to isolate the UDP socket-sharing fix from the later XCBC experiment.
+
+Signed-off-by: Lance <Gero3977@gmail.com>
+Assisted-by: Hermes-Agent:gpt-6.1-sol
+---
+ BoardConfigCommon.mk | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/BoardConfigCommon.mk b/BoardConfigCommon.mk
+index 5d358fa..d12f6f3 100644
+--- a/BoardConfigCommon.mk
++++ b/BoardConfigCommon.mk
+@@ -153,6 +153,8 @@ include hardware/lge/sepolicy/SEPolicy.mk
+ include device/lineage/sepolicy/libperfmgr/sepolicy.mk
+ BOARD_VENDOR_SEPOLICY_DIRS += $(COMMON_PATH)/sepolicy/vendor
+ SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += $(COMMON_PATH)/sepolicy/private
++# Standalone ImsMedia receives ImsStack's platform_app RTP/RTCP sockets.
++SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += packages/modules/ImsMedia/sepolicy/system_ext/private
+ SYSTEM_EXT_PUBLIC_SEPOLICY_DIRS += $(COMMON_PATH)/sepolicy/public
+ 
+ # Timeservice
+-- 
+2.55.0
+

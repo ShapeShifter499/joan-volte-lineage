@@ -293,6 +293,8 @@ pinned in `upstream.lock`.
 | ImsMedia 0004 | Logs the socket monitor and receive path |
 | ImsMedia 0005 | Sets thread priority through the kernel: the `scheduling_policy` service lookup is SELinux-denied for a privileged app and blocked the socket monitor forever, so no downlink RTP was read |
 | ImsMedia 0006 | Drops media-quality thresholds that arrive with no native session (crashed the media service at call teardown) |
+| ImsMedia 0007 | Adopts krazey's `radio` to `platform_app` RTP/RTCP UDP socket permissions for the standalone source-build service; keeps SELinux enforcing |
+| Device 0005 | Includes the ImsMedia system_ext-private policy directory from BoardConfig; an APK/product makefile alone does not compile the policy |
 | Iwlan 0001 | No physical-network reporting in `DataCallResponse` (Android 16 API) |
 | Iwlan 0002 | Historical workaround: removes AES_XCBC_96 and skips builder-rejected algorithms. Its Android-version explanation was incorrect; 0008 restores XCBC using device capability detection |
 | Iwlan 0003 | Creates the tunnel interface with its real endpoints: on joan's 4.4 kernel it is a VTI, which dropped every packet addressed with IWLAN's placeholder endpoints |

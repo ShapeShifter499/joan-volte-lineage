@@ -1,0 +1,28 @@
+From 0fca5d1a5115340ed02c737eacd83c21cd17fc88 Mon Sep 17 00:00:00 2001
+From: Lance <Gero3977@gmail.com>
+Date: Sat, 17 Oct 2026 18:50:56 -0700
+Subject: [PATCH] ImsMedia: permit the standalone service to use RTP sockets
+
+Adapt the community krazey ImsMedia domain integration, not an AOSP17 policy backport. The phone-UID radio media service receives platform_app UDP sockets over Binder; fd use alone is insufficient. Keep SELinux enforcing.
+
+The permission set follows krazey/ImsMedia commits 77ce4a7b42fe34d7fe43a6443bf6841d974f066f4 and 45284b2a898c482e952c79f71fbc38c2c2dfdcce. Omit their scheduling-policy lookup grant because this lane retains the direct-kernel priority backend.
+
+Signed-off-by: Lance <Gero3977@gmail.com>
+Assisted-by: Hermes-Agent:gpt-6.1-sol
+---
+ sepolicy/system_ext/private/imsmedia.te | 3 +++
+ 1 file changed, 3 insertions(+)
+ create mode 100644 sepolicy/system_ext/private/imsmedia.te
+
+diff --git a/sepolicy/system_ext/private/imsmedia.te b/sepolicy/system_ext/private/imsmedia.te
+new file mode 100644
+index 0000000..d8bb5f4
+--- /dev/null
++++ b/sepolicy/system_ext/private/imsmedia.te
+@@ -0,0 +1,3 @@
++# ImsStack creates the RTP and RTCP sockets in the platform_app domain, then
++# passes them to the phone-UID ImsMediaService in the radio domain over Binder.
++allow radio platform_app:udp_socket { getattr read write setopt shutdown };
+-- 
+2.55.0
+
