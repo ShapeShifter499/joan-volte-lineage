@@ -198,11 +198,16 @@ s = open(sys.argv[1], encoding="utf-8").read()
 allow = s.index('"$SYS/etc/permissions/org.joan.ims.xml" 644')
 apk = s.index('"$SYS/priv-app/JoanIms/JoanIms.apk" 644')
 arm = s.index('ROLLBACK_APK="$SYS/priv-app/JoanIms"')
-print("yes" if allow < apk < arm else "no")
+# allow < ARM < apk. The arming must come BEFORE the apk write, not
+# after: copy_file aborts via error() on a failed write, and the apk is
+# the largest thing this package writes, so it is the write that hits
+# ENOSPC first. Armed afterwards, that exact case left a truncated apk
+# in priv-app with no rollback -- a package the scan cannot parse.
+print("yes" if allow < arm < apk else "no")
 PYORD
 )
 check "$([ "$order_ok" = "yes" ] && echo 0 || echo 1)" \
-      "the allowlist is written before the apk, and the rollback armed after it"
+      "the allowlist is written before the apk, and the rollback armed before it"
 
 grep -q 'rm -rf "$ROLLBACK_APK"' "$SRC" &&
   grep -q 'ROLLBACK_APK=""' "$SRC"

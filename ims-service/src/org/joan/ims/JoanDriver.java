@@ -795,7 +795,7 @@ final class JoanDriver {
             return null;
         }
         boolean criterion = false;
-        if (cp.tcpCriterionLen >= 0 && mcc != null && mnc != null) {
+        if (mcc != null && mnc != null) {
             try {
                 JoanSipBuilder.setCarrierTransport(
                         Integer.parseInt(mcc),
@@ -803,10 +803,13 @@ final class JoanDriver {
                         cp.tcpCriterionLen,
                         cp.tcpCriterionV4,
                         cp.tcpCriterionV6);
-                criterion = true;
+                criterion = cp.tcpCriterionLen >= 0;
             } catch (NumberFormatException e) {
                 /* A PLMN that is not numeric is not a PLMN. */
+                JoanSipBuilder.setCarrierTransport(-1, -1, -1, 0, 0);
             }
+        } else {
+            JoanSipBuilder.setCarrierTransport(-1, -1, -1, 0, 0);
         }
         JoanSipBuilder.setCarrierPcscfPort(cp.pcscfPort);
         JoanSipBuilder.setSendUserAgent(cp.sendUserAgent);

@@ -600,6 +600,51 @@ final class JoanAppRegister {
             }
             return sb + "FAIL: reg1 redirect";
         }
+        if (p1.status == 423) {
+            /* RFC 3261 s10.2.8 / s10.3: registrar rejected registration interval
+             * as too brief. Adopt Min-Expires and retry with the network's floor. */
+            int min = JoanSipBuilder.minExpiresOf(r1);
+            int mcc = JoanSipBuilder.plmnOf(id.realm);
+            int mnc = mcc == -1 ? -1 : JoanSipBuilder.mncOf(id.realm);
+            if (mcc <= 0) {
+                mcc = JoanSipBuilder.profileMcc();
+                mnc = JoanSipBuilder.profileMnc();
+            }
+            if (min > 0) {
+                if (JoanSipBuilder.profileMcc() <= 0 && mcc > 0) {
+                    JoanSipBuilder.setCarrierTransport(mcc, mnc, -1, 0, 0);
+                }
+                JoanSipBuilder.adoptMinExpires(min, mcc, mnc);
+                sb.append("min_expires=").append(min)
+                        .append(" expires_raised ");
+                int retryCseq = REG_SERIES.nextCseq();
+                String retryReg1 = JoanSipBuilder.buildRegister(sipId, txn, retryCseq,
+                        null, null, null, null, pani, reg1OnTcp);
+                Reg1Result retryResult;
+                if (reg1OnTcp) {
+                    retryResult = exchangeReg1Tcp(n, pcscf, retryReg1, reg1TimeoutMs);
+                } else {
+                    byte[] retryBytes = retryReg1.getBytes(StandardCharsets.US_ASCII);
+                    retryResult = exchangeReg1(
+                            () -> boundUdp(n.network, n.local, JoanSipBuilder.REG1_PORT),
+                            pcscf, retryBytes, reg1TimeoutMs, retryReg1);
+                }
+                sb.append("retry_").append(retryResult.diagnostic);
+                if (retryResult.reply != null && JoanRegTransport.finalMatches(retryReg1, retryResult.reply)) {
+                    r1 = retryResult.reply;
+                    p1 = JoanSipBuilder.parseReply(r1);
+                    reg1Identity = retryReg1;
+                    if (p1 != null) {
+                        sb.append("reg1_retry=").append(p1.status).append(' ');
+                    }
+                }
+            } else {
+                sb.append("min_expires=absent ");
+            }
+            if (p1 == null || p1.status != 401) {
+                return sb + "FAIL: reg1 423 interval too brief";
+            }
+        }
         if (p1.status != 401) {
             return sb + "FAIL: reg1 unexpected";
         }
@@ -1028,8 +1073,16 @@ final class JoanAppRegister {
                  * spent a while. */
                 int min = JoanSipBuilder.minExpiresOf(r2);
                 if (min > 0) {
-                    JoanSipBuilder.adoptMinExpires(min, JoanSipBuilder.profileMcc(),
-                            JoanSipBuilder.profileMnc());
+                    int mcc = JoanSipBuilder.plmnOf(id.realm);
+                    int mnc = mcc == -1 ? -1 : JoanSipBuilder.mncOf(id.realm);
+                    if (mcc <= 0) {
+                        mcc = JoanSipBuilder.profileMcc();
+                        mnc = JoanSipBuilder.profileMnc();
+                    }
+                    if (JoanSipBuilder.profileMcc() <= 0 && mcc > 0) {
+                        JoanSipBuilder.setCarrierTransport(mcc, mnc, -1, 0, 0);
+                    }
+                    JoanSipBuilder.adoptMinExpires(min, mcc, mnc);
                     sb.append(" min_expires=").append(min)
                             .append(" expires_raised");
                 } else {

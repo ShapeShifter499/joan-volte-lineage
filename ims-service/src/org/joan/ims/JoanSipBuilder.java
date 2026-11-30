@@ -1408,7 +1408,13 @@ final class JoanSipBuilder {
     }
 
     static void adoptMinExpires(int seconds, int mcc, int mnc) {
-        if (seconds <= 0 || seconds > MAX_PLAUSIBLE_EXPIRES_SEC) {
+        if (seconds <= 0) {
+            sNetMinExpires = 0;
+            sNetMinMcc = -1;
+            sNetMinMnc = -1;
+            return;
+        }
+        if (seconds > MAX_PLAUSIBLE_EXPIRES_SEC) {
             return;
         }
         sNetMinExpires = seconds;
@@ -1420,6 +1426,9 @@ final class JoanSipBuilder {
     static int networkMinExpires() {
         if (sNetMinExpires <= 0) {
             return 0;
+        }
+        if (sProfileMcc <= 0) {
+            return sNetMinExpires;
         }
         return (sNetMinMcc == sProfileMcc && sNetMinMnc == sProfileMnc)
                 ? sNetMinExpires : 0;

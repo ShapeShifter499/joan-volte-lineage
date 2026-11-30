@@ -2,6 +2,12 @@
 # Recovery installer — joan-volte (no Magisk, no CIL append).
 # Targets AOSP-based ROMs on Android 15 (SDK 35). No ROM-specific checks.
 #
+# v7.6: the priv-app install is made atomic-enough to boot. The
+# allowlist is written before the apk, and a failed install removes the
+# apk again rather than leaving a partial one. Reworked on top of v7.5
+# after the first attempt armed the rollback one line too late and left
+# the apk write -- the write most likely to hit ENOSPC -- unprotected.
+#
 # v7.5: merges v7.1-v7.4 (contributed by a tester working an InfinityX
 # install, who found the ENOSPC cause and sent back a fixed installer)
 # with the dm-verity reporting this tree had added in parallel. The
@@ -56,17 +62,19 @@ ui_print() {
   echo "$1" >> "$LOG" 2>/dev/null
 }
 
-# Set once the priv-app apk is on disk, cleared once everything it needs
-# to boot is also on disk. While it is set, an abort must undo it.
+# Holds the priv-app directory while the install is in a state that
+# would not boot. Set before the apk is written, cleared once everything
+# the apk needs is on disk. While it is set, an abort must undo it.
 ROLLBACK_APK=""
 
 error() {
   # A half-installed priv-app does not fail politely: with
   # ro.control_privapp_permissions=enforce, an apk requesting privileged
-  # permissions whose allowlist is missing is a FATAL BOOT ERROR, so a
-  # flash that ran out of space between the two leaves a device that will
-  # not come up. That is not hypothetical -- it is what an InfinityX
-  # handset with 805 free blocks did.
+  # permissions whose allowlist is missing is a FATAL BOOT ERROR, and a
+  # truncated apk is a package the scan cannot parse. Either way a flash
+  # that ran out of space midway leaves a device that will not come up.
+  # That is not hypothetical -- it is what an InfinityX handset with 805
+  # free blocks did.
   #
   # So an install that cannot finish puts the device back rather than
   # leaving it half done. Failing to flash is recoverable; failing to
@@ -547,10 +555,15 @@ if [ -f "$TMP/etc/permissions/org.joan.ims.xml" ]; then
   copy_file "$TMP/etc/permissions/org.joan.ims.xml" \
     "$SYS/etc/permissions/org.joan.ims.xml" 644 u:object_r:system_file:s0
 fi
+# Armed BEFORE the write, not after. copy_file calls error() on a failed
+# write, and the apk is ~189 KB of the ~210 KB this package needs, so the
+# apk is the write that hits ENOSPC first. Arming after it left exactly
+# that case unprotected: a truncated apk in priv-app, which the package
+# scan cannot parse. The directory is ours, created by the mkdir -p
+# above, so removing it whole is safe whether or not the write landed.
+ROLLBACK_APK="$SYS/priv-app/JoanIms"
 ui_print "Installing ImsService priv-app"
 copy_file "$TMP/app/joan-ims.apk" "$SYS/priv-app/JoanIms/JoanIms.apk" 644 u:object_r:system_file:s0
-# From here until the install completes, an abort removes it again.
-ROLLBACK_APK="$SYS/priv-app/JoanIms"
 # The runtime permission behind utran-cell-id-3gpp. This is a DIFFERENT
 # mechanism from the file above: privapp-permissions allowlists
 # signature|privileged permissions and does nothing for a dangerous
@@ -685,7 +698,7 @@ fi
 
 # Everything the apk needs in order to boot is on disk; stop arming the
 # rollback before the unmounts, which have their own failure modes and
-# must not take the install with them.
+# must not take a good install down with them.
 ROLLBACK_APK=""
 sync
 # Only unmount what we mounted. Tearing down recovery's own mount would

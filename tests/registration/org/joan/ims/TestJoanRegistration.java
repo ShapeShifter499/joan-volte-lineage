@@ -868,6 +868,9 @@ public class TestJoanRegistration {
         check(JoanAppRegister.expiryRaised(
                         "reg2=423 min_expires=3600 expires_raised"),
                 "423: a cycle that raised its expiry is visible to the driver");
+        check(JoanAppRegister.expiryRaised(
+                        "min_expires=2400 expires_raised retry_timeout FAIL: reg1 423 interval too brief"),
+                "423: reg1 expiry raised is visible to the driver");
         check(!JoanAppRegister.expiryRaised("reg2=423 min_expires=absent"),
                 "423: nothing to adopt is not a prompt retry");
         check(!JoanAppRegister.expiryRaised("reg2=500 FAIL"),

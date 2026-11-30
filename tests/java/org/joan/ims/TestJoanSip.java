@@ -1772,6 +1772,12 @@ public final class TestJoanSip {
         check(JoanSipBuilder.registerExpires() == 600,
                 "and an absurd floor is not adopted at all");
         JoanSipBuilder.setCarrierTransport(-1, -1, -1, 0, 0);
+        JoanSipBuilder.adoptMinExpires(2400, 268, 3);
+        check(JoanSipBuilder.registerExpires() == 2400,
+                "with no carrier profile PLMN set, an adopted Min-Expires still applies");
+        JoanSipBuilder.adoptMinExpires(0, -1, -1);
+        check(JoanSipBuilder.registerExpires() == 600,
+                "and clearing adopted Min-Expires restores baseline");
 
         JoanSipBuilder.setCarrierRegisterExpires(0);
 

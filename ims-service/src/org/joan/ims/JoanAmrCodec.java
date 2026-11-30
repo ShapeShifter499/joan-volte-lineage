@@ -43,7 +43,7 @@ final class JoanAmrCodec {
 
     private final boolean wideband;
     private final MediaCodec encoder;
-    private final MediaCodec decoder;
+    private volatile MediaCodec decoder;
     /*
      * One BufferInfo and one pts per DIRECTION. encode() runs on the
      * capture thread and decode() on the playback thread, so a single
@@ -370,6 +370,24 @@ final class JoanAmrCodec {
         }
     }
 
+    private synchronized void recoverDecoder() {
+        releaseQuietly(decoder);
+        String mime = wideband ? MIME_WB : MIME_NB;
+        int rate = wideband ? 16000 : 8000;
+        try {
+            MediaCodec dec = MediaCodec.createDecoderByType(mime);
+            dec.configure(MediaFormat.createAudioFormat(mime, rate, 1), null, null, 0);
+            dec.start();
+            decoder = dec;
+            decPtsUs = 0;
+            decNoInput = 0;
+            JoanTrace.note("amr decoder recovered");
+        } catch (Throwable t) {
+            JoanTrace.note("amr decoder recovery failed: " + t.getClass().getSimpleName());
+            decoder = null;
+        }
+    }
+
     /**
      * One storage frame in, PCM out.
      *
@@ -377,42 +395,51 @@ final class JoanAmrCodec {
      *         or -1 on failure.
      */
     int decode(byte[] storage, int len, short[] pcm) {
+        MediaCodec dec = decoder;
+        if (dec == null) {
+            recoverDecoder();
+            dec = decoder;
+            if (dec == null) {
+                return -1;
+            }
+        }
         try {
-            int in = decoder.dequeueInputBuffer(TIMEOUT_US);
+            int in = dec.dequeueInputBuffer(TIMEOUT_US);
             if (in >= 0) {
-                ByteBuffer b = decoder.getInputBuffer(in);
+                ByteBuffer b = dec.getInputBuffer(in);
                 b.clear();
                 b.put(storage, 0, len);
-                decoder.queueInputBuffer(in, 0, len, decPtsUs, 0);
+                dec.queueInputBuffer(in, 0, len, decPtsUs, 0);
                 decPtsUs += (samplesPerFrame() * 1000000L) / sampleRate();
             } else if (++decNoInput % 50 == 1) {
                 JoanTrace.note("amr decode: no input buffer (" + decNoInput + ")");
             }
-            int idx = decoder.dequeueOutputBuffer(decInfo, TIMEOUT_US);
+            int idx = dec.dequeueOutputBuffer(decInfo, TIMEOUT_US);
             while (idx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED
                     || idx == MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED) {
-                idx = decoder.dequeueOutputBuffer(decInfo, TIMEOUT_US);
+                idx = dec.dequeueOutputBuffer(decInfo, TIMEOUT_US);
             }
             if (idx < 0) {
                 return 0;
             }
             if ((decInfo.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
-                decoder.releaseOutputBuffer(idx, false);
+                dec.releaseOutputBuffer(idx, false);
                 return 0;
             }
             int samples = decInfo.size / 2;
             if (samples > pcm.length) {
                 samples = pcm.length;
             }
-            ByteBuffer b = decoder.getOutputBuffer(idx);
+            ByteBuffer b = dec.getOutputBuffer(idx);
             b.position(decInfo.offset);
             for (int i = 0; i < samples; i++) {
                 pcm[i] = b.getShort();
             }
-            decoder.releaseOutputBuffer(idx, false);
+            dec.releaseOutputBuffer(idx, false);
             return samples;
         } catch (Throwable t) {
             JoanTrace.note("amr decode " + t.getClass().getSimpleName());
+            recoverDecoder();
             return -1;
         }
     }

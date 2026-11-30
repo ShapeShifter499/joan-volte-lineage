@@ -1131,26 +1131,16 @@ final class JoanMedia {
                              * first real frame. */
                             continue;
                         }
-                        /* A frame is missing. Tell the decoder so, rather
-                         * than writing nothing and letting the track
-                         * underrun -- an AMR decoder runs the concealment
-                         * 3GPP specifies for it, which is a better
-                         * reconstruction than this application could make.
-                         * AOSP does the same: onDataFrame(nullptr, 0,
-                         * NO_DATA) and let the codec decide. */
+                        /* A frame is missing. MediaCodec's AMR decoder does not
+                         * accept synthetic FT_SPEECH_LOST (type 14) frames from
+                         * userland; queuing one triggers an IllegalStateException
+                         * and leaves MediaCodec in an unrecoverable error state,
+                         * permanently killing the downlink.
+                         * Instead, fill the gap with silence to keep AudioTrack
+                         * playout timing smooth without underrunning. */
                         sConcealed++;
-                        int ll = JoanAmr.lostFrame(storage);
-                        int cm = ll < 0 ? -1 : amr.decode(storage, ll, pcm);
-                        if (cm <= 0) {
-                            if (!concealWarned) {
-                                concealWarned = true;
-                                JoanTrace.note("media dl: decoder will not"
-                                        + " conceal a lost frame; gaps stay"
-                                        + " silent");
-                            }
-                            continue;
-                        }
-                        trk.write(pcm, 0, cm);
+                        java.util.Arrays.fill(pcm, (short) 0);
+                        trk.write(pcm, 0, sFrame);
                         continue;
                     }
                     int off = RTP_HDR;
