@@ -55,7 +55,8 @@ carrier's settings are chosen.
 
 The ROM and zips are on the
 [`aosp-ims-17.0.0_r1-a15-alpha1`](https://github.com/ShapeShifter499/joan-volte-lineage/releases/tag/aosp-ims-17.0.0_r1-a15-alpha1)
-prerelease, built from this directory by `.github/workflows/aosp-ims.yml`.
+prerelease, built from this directory by the since-removed CI workflow; later
+releases are built locally (see Releasing).
 `aosp-ims/RELEASE-NOTES.md` is its description: which file to flash,
 permissions, known limits, and what logs to send.
 
